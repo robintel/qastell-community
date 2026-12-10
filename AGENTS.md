@@ -12,7 +12,7 @@ integrating it into a user's project or developing it.
 
 A security-audit library for test automation. It wraps the page object
 the test framework already provides and audits it against 250+ security
-rules across 48 categories: XSS, CORS, CSRF, clickjacking, cookie flags,
+rules across 49 categories: XSS, CORS, CSRF, clickjacking, cookie flags,
 crypto weaknesses, and more. Results are plain TypeScript objects, plus
 optional HTML/JSON/SARIF/JUnit reports. QAstell makes no network calls,
 collects nothing, and verifies licenses offline — all analysis happens
