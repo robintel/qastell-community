@@ -63,7 +63,7 @@ jobs:
         run: |
           cat > tests/security-demo.spec.ts << 'EOF'
           import { test } from '@playwright/test';
-          import { SecurityAuditor, formatters } from 'qastell';
+          import { SecurityAuditor, formatters, setLocale } from 'qastell';
           import * as fs from 'fs';
           import * as path from 'path';
 
@@ -91,10 +91,16 @@ jobs:
 
                 const slug = target.name.toLowerCase().replace(/\s+/g, '-');
 
-                fs.writeFileSync(
-                  path.join(REPORTS_DIR, `${slug}.html`),
-                  results.toHTML()
-                );
+                // HTML reports are published per locale: English at the root
+                // (keeps existing /<framework>/<page>.html URLs stable), other
+                // locales under reports/<locale>/
+                for (const loc of ['en', 'fr', 'de', 'es', 'it']) {
+                  setLocale(loc);
+                  const dir = loc === 'en' ? REPORTS_DIR : path.join(REPORTS_DIR, loc);
+                  fs.mkdirSync(dir, { recursive: true });
+                  fs.writeFileSync(path.join(dir, `${slug}.html`), results.toHTML());
+                }
+                setLocale('en');
                 fs.writeFileSync(
                   path.join(REPORTS_DIR, `${slug}-summary.html`),
                   results.toSummaryHTML()
@@ -328,7 +334,7 @@ jobs:
         run: |
           node << 'SCRIPT'
           const puppeteer = require('puppeteer');
-          const { SecurityAuditor, formatters } = require('qastell');
+          const { SecurityAuditor, formatters, setLocale } = require('qastell');
           const fs = require('fs');
           const path = require('path');
 
@@ -356,7 +362,16 @@ jobs:
               const results = await auditor.audit();
 
               const slug = target.name.toLowerCase().replace(/\s+/g, '-');
-              fs.writeFileSync(path.join(REPORTS_DIR, `${slug}.html`), results.toHTML());
+              // HTML reports are published per locale: English at the root
+              // (keeps existing /<framework>/<page>.html URLs stable), other
+              // locales under reports/<locale>/
+              for (const loc of ['en', 'fr', 'de', 'es', 'it']) {
+                setLocale(loc);
+                const dir = loc === 'en' ? REPORTS_DIR : path.join(REPORTS_DIR, loc);
+                fs.mkdirSync(dir, { recursive: true });
+                fs.writeFileSync(path.join(dir, `${slug}.html`), results.toHTML());
+              }
+              setLocale('en');
               fs.writeFileSync(path.join(REPORTS_DIR, `${slug}.json`), results.toJSON());
               fs.writeFileSync(path.join(REPORTS_DIR, `${slug}.sarif`), results.toSARIF());
 
@@ -553,6 +568,30 @@ jobs:
           path: site/puppeteer
         continue-on-error: true
 
+      # Reports arrive as site/<framework>/<locale>/...; rearrange so the
+      # public URL is locale-first: site/<locale>/<framework>/... — matching
+      # the links on qastell.eu/rules.html (e.g. /fr/puppeteer/homepage.html)
+      - name: Arrange locale report directories
+        run: |
+          node << 'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const site = path.join(process.cwd(), 'site');
+          for (const fw of ['playwright', 'puppeteer']) {
+            const fwDir = path.join(site, fw);
+            if (!fs.existsSync(fwDir)) continue;
+            for (const loc of ['fr', 'de', 'es', 'it']) {
+              const src = path.join(fwDir, loc);
+              if (!fs.existsSync(src)) continue;
+              const dst = path.join(site, loc, fw);
+              fs.mkdirSync(dst, { recursive: true });
+              for (const f of fs.readdirSync(src)) fs.renameSync(path.join(src, f), path.join(dst, f));
+              fs.rmdirSync(src);
+            }
+          }
+          console.log('locale dirs arranged');
+          NODE
+
       - name: Generate index page
         run: |
           node << 'INDEX'
@@ -577,6 +616,12 @@ jobs:
 
           const playwrightReports = collectReports('playwright');
           const puppeteerReports = collectReports('puppeteer');
+
+          // Locale copies of the reports (site/<framework>/<locale>/), if present
+          const localeNames = { fr: 'Français', de: 'Deutsch', es: 'Español', it: 'Italiano' };
+          const locales = ['fr', 'de', 'es', 'it'].filter(l =>
+            fs.existsSync(path.join(siteDir, l, 'puppeteer', 'homepage.html')) ||
+            fs.existsSync(path.join(siteDir, l, 'playwright', 'homepage.html')));
 
           const html = `<!DOCTYPE html>
           <html lang="en">
@@ -642,6 +687,12 @@ jobs:
                   : '<p class="empty">No reports available (job may have been skipped)</p>'
                 }
               </div>
+
+              ${locales.length > 0
+                ? '<div class="framework"><div class="framework-header"><h2>Other languages</h2></div><ul class="report-list">' +
+                  locales.map(l => '<li><a href="' + l + '/puppeteer/homepage.html">' + localeNames[l] + '<span class="filename">' + l + '/puppeteer/homepage.html</span></a></li>').join('') +
+                  '</ul></div>'
+                : ''}
 
               <div class="footer">
                 <p>Generated by <a href="https://qastell.eu">QAstell</a> &mdash; Security Auditing for SDETs</p>
