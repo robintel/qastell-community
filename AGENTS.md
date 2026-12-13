@@ -85,7 +85,7 @@ Node 18+. `npm install`, then `npm run build` (tsc), `npm test`
 The full suite is run as:
 
 ```bash
-env -u LD_LIBRARY_PATH QASTELL_LOCALE=en npm test -- --workers=4
+env -u LD_LIBRARY_PATH QASTELL_LOCALE=en npm test -- --workers=8
 ```
 
 (the `env -u` works around VS Code Flatpak terminals exporting an old
